@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from lessons import LESSONS
+from deep_dives import DEEP_DIVES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,7 +83,7 @@ def page_shell(title, description, inner, prefix=""):
 def card(lesson, index):
     slug = lesson["slug"]
     return f'''<article class="lesson-card" data-search="{html.escape((lesson['title'] + ' ' + lesson['lead'] + ' ' + lesson['category']).lower(), quote=True)}" data-category="{html.escape(lesson['category'])}">
-      <div class="card-copy"><div class="card-meta"><span class="category">{html.escape(lesson['category'])}</span><span>{index:02d} / {len(LESSONS):02d}</span><span>약 {lesson['time']}분</span></div>
+      <div class="card-copy"><div class="card-meta"><span class="category">{html.escape(lesson['category'])}</span><span>{index:02d} / {len(LESSONS):02d}</span><span>약 {lesson['time'] + 10}분</span></div>
       <h2><a href="lessons/{slug}.html">{html.escape(lesson['title'])}</a></h2><p>{html.escape(lesson['lead'])}</p>
       <div class="card-bottom"><span class="read-indicator" data-read-indicator="{slug}">읽기 전</span><a href="lessons/{slug}.html" aria-label="{html.escape(lesson['title'])} 읽기">글 읽기 <span aria-hidden="true">↗</span></a></div></div>
       <div class="card-visual" aria-hidden="true"><span>{index:02d}</span><div class="visual-line"><i></i><i></i><i></i></div><small>{html.escape(lesson['flow'][0])} → {html.escape(lesson['flow'][-1])}</small></div>
@@ -115,29 +116,35 @@ def build_index():
 
 def build_lesson(repo, commit, lesson, index):
     slug = lesson["slug"]
+    deep_dive = DEEP_DIVES[slug]
     prev_link = f'<a href="{LESSONS[index-2]["slug"]}.html">← 이전 글</a>' if index > 1 else '<span></span>'
     next_link = f'<a href="{LESSONS[index]["slug"]}.html">다음 글 →</a>' if index < len(LESSONS) else '<a href="../index.html">목차로 →</a>'
     flow = '<span class="flow-arrow" aria-hidden="true">→</span>'.join(
         f'<span class="flow-step">{html.escape(step)}</span>' for step in lesson["flow"]
     )
+    section_plan = []
+    for original_index, original in enumerate(lesson["sections"]):
+        section_plan.append((*original, original_index == 1))
+        section_plan.extend((heading, paragraphs, False)
+                            for heading, paragraphs in deep_dive["after"][original_index])
     sections = []
-    for s_index, (heading, paragraphs) in enumerate(lesson["sections"]):
+    for s_index, (heading, paragraphs, show_code) in enumerate(section_plan):
         p_html = ''.join(f'<p>{p}</p>' for p in paragraphs)
         sections.append(f'<section class="article-section" id="section-{s_index+1}"><h2>{html.escape(heading)}</h2>{p_html}</section>')
-        if s_index == 1:
+        if show_code:
             sections.append('<div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2>' +
                             ''.join(excerpt(repo, ref, commit) for ref in lesson["code"]) + '</div>')
     questions = ''.join(
         f'<details class="qa"><summary>{html.escape(q)}</summary><p>{a}</p></details>'
-        for q, a in lesson["qa"]
+        for q, a in [*lesson["qa"], *deep_dive["qa"]]
     )
     section_nav = ''.join(
         f'<a href="#section-{i+1}">{html.escape(section[0])}</a>'
-        for i, section in enumerate(lesson["sections"])
+        for i, section in enumerate(section_plan)
     )
     body = f'''<main class="article-main" data-lesson="{slug}">
       <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>{html.escape(lesson['category'])}</span></nav>
-      <article><header class="article-header"><div class="article-meta"><span class="category">{html.escape(lesson['category'])}</span><span>{index:02d} / {len(LESSONS):02d}</span><span>약 {lesson['time']}분</span></div>
+      <article><header class="article-header"><div class="article-meta"><span class="category">{html.escape(lesson['category'])}</span><span>{index:02d} / {len(LESSONS):02d}</span><span>약 {lesson['time'] + 10}분</span></div>
       <h1>{html.escape(lesson['title'])}</h1><p class="article-lead">{html.escape(lesson['lead'])}</p>
       <button class="read-button" type="button" data-mark-read="{slug}" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
       <div class="study-question"><span>이 글의 질문</span><p>{html.escape(lesson['question'])}</p></div>
@@ -160,6 +167,12 @@ def main():
     args = parser.parse_args()
     repo = args.source.resolve()
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+    assert {lesson["slug"] for lesson in LESSONS} == set(DEEP_DIVES), "심화 원고는 모든 글에 있어야 합니다."
+    for lesson in LESSONS:
+        expansion = DEEP_DIVES[lesson["slug"]]
+        assert len(expansion["after"]) == len(lesson["sections"])
+        assert sum(map(len, expansion["after"])) >= 3
+        assert len(expansion["qa"]) >= 2
     expected = {f"{lesson['slug']}.html" for lesson in LESSONS}
     for old_page in (ROOT / "lessons").glob("*.html"):
         if old_page.name not in expected:

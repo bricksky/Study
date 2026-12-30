@@ -44,7 +44,7 @@ def main():
         parser.feed(source)
         assert parser.h1 == 1, page
         if page.name != "index.html":
-            assert parser.questions == 3, page
+            assert parser.questions >= 5, page
             assert 'class="code-figure"' in source, page
         for url in parser.urls:
             split = urlsplit(url)
