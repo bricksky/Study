@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="커서, 청크 크기, 실패 격리, 재실행 가능성을 단지 위치 작업으로 공부합니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>외부 데이터를 받는 배치는 어떻게 중복과 실패를 다룰까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="07-batch-data">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>데이터 파이프라인</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">데이터 파이프라인</span><span>07 / 17</span><span>약 17분</span></div>
+      <h1>외부 데이터를 받는 배치는 어떻게 중복과 실패를 다룰까</h1><p class="article-lead">커서, 청크 크기, 실패 격리, 재실행 가능성을 단지 위치 작업으로 공부합니다.</p>
+      <button class="read-button" type="button" data-mark-read="07-batch-data" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>수집 중 몇 개 단지가 실패해도 전체 작업의 진행을 어떻게 설명할까?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">배치에는 끝과 재시작 지점이 있어야 합니다</a><a href="#section-2">실패도 결과의 일부로 남깁니다</a><a href="#section-3">검증에서 보는 것</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">미처리 단지</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">20개씩 조회</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">위치·권역 판정</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">성공·보류 기록</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">다음 커서</span></div><figcaption>외부 데이터를 받는 배치는 어떻게 중복과 실패를 다룰까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>배치에는 끝과 재시작 지점이 있어야 합니다</h2><p>외부 위치 API나 원본 파일을 읽는 작업은 한 요청에서 모두 끝내기 어렵습니다. <code>ComplexLocationJobService</code>는 미처리 단지를 20개씩 처리하고 마지막 식별자를 커서로 넘깁니다. 다음 배치가 이전 커서보다 앞으로 가지 않으면 예외를 냅니다. 커서 진행 검사는 무한 반복과 같은 항목 재처리를 조기에 발견하는 안전장치입니다.</p><p>같은 JVM에서 작업이 두 번 시작되지 않도록 <code>AtomicBoolean</code>으로 실행 중 상태를 잡습니다. 이것은 프로세스 내부의 중복 실행만 막습니다. 여러 API 인스턴스가 각각 같은 배치를 실행하면 분산 락이 필요할 수 있으며, 지금 코드의 AtomicBoolean만으로 클러스터 전체의 단일 실행을 보장한다고 말하면 안 됩니다.</p></section><section class="article-section" id="section-2"><h2>실패도 결과의 일부로 남깁니다</h2><p>처리 결과는 성공·권역 매칭·미배정·보류·건너뜀을 나눠 셉니다. 일부 항목이 실패했다고 모든 결과를 성공으로 포장하지 않기 위해서입니다. 외부 호출 실패와 데이터 품질 문제는 재시도 전략이 다릅니다. 임시 네트워크 오류는 재시도할 수 있지만 좌표가 모호한 단지는 검토 대상으로 남겨야 합니다.</p><p>재실행 가능한 배치에서는 이미 처리된 행의 판정과 쓰기가 안정적이어야 합니다. 위치/권역 연결이 바뀌는 순간의 동시 수정도 고려해 <code>SKIPPED_CONCURRENT_UPDATE</code>를 별도로 셉니다. 원본 수집, 판정, DB 반영을 한 덩어리의 성공/실패로만 말하지 않는 것이 운영의 출발점입니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>작은 배치와 단일 프로세스 중복 실행 방지<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/batch/complex/service/ComplexLocationJobService.java#L22-L34" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code><span class="tok-keyword">public</span> <span class="tok-keyword">class</span> ComplexLocationJobService {
+
+	<span class="tok-keyword">private</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> <span class="tok-keyword">int</span> BATCH_SIZE = <span class="tok-number">20</span>;
+
+	<span class="tok-keyword">private</span> <span class="tok-keyword">final</span> ComplexLocationBatchService batchService;
+	<span class="tok-keyword">private</span> <span class="tok-keyword">final</span> AtomicBoolean running = <span class="tok-keyword">new</span> AtomicBoolean(<span class="tok-keyword">false</span>);
+
+	<span class="tok-keyword">public</span> ComplexLocationJobService(ComplexLocationBatchService batchService) {
+		this.batchService = batchService;
+	}
+
+	<span class="tok-keyword">public</span> JobResult processPending() {
+		<span class="tok-keyword">if</span> (!running.compareAndSet(<span class="tok-keyword">false</span>, <span class="tok-keyword">true</span>)) {</code></pre><div class="code-foot">src/main/java/com/geupjido/batch/complex/service/ComplexLocationJobService.java · 22–34행 · 46a140a</div></figure><figure class="code-figure"><figcaption>커서가 진행하지 않으면 중단합니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/batch/complex/service/ComplexLocationJobService.java#L54-L59" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>				}
+				<span class="tok-keyword">if</span> (batch.nextAfterId().compareTo(cursor) &lt;= <span class="tok-number">0</span>) {
+					throw <span class="tok-keyword">new</span> IllegalStateException(<span class="tok-string">&quot;단지 좌표·권역 작업 커서가 진행되지 않았습니다.&quot;</span>);
+				}
+
+				processedCount += batch.processed().size();</code></pre><div class="code-foot">src/main/java/com/geupjido/batch/complex/service/ComplexLocationJobService.java · 54–59행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>검증에서 보는 것</h2><p>JobService 테스트는 커서와 배치 진행, 실행 중 중복 시작, 실패 뒤 상태 해제를 확인합니다. 실제 외부 API 키와 운영 원본이 필요한 수집 경로는 이 테스트만으로 입증되지 않습니다. 그래서 ‘배치 제어 로직 검증’과 ‘외부 데이터 품질 검증’을 구분해야 합니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p><code>ComplexLocationJobServiceTest</code>가 진행·중복 실행·예외 뒤 해제 동작을 확인합니다. 이 단위 테스트는 공공데이터 및 지오코딩 API의 가용성을 보증하지 않습니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>커서 방식은 OFFSET 방식보다 언제 유리한가요?</summary><p>뒤 페이지로 갈수록 앞 행을 계속 건너뛰는 비용을 줄이고, 안정적인 정렬 키 기준으로 이어 처리할 때 유리합니다. 정렬 키가 유일하고 변경되지 않아야 합니다.</p></details><details class="qa"><summary>AtomicBoolean이 분산 락인가요?</summary><p>아닙니다. 한 JVM 안의 동시 실행만 막습니다. 인스턴스가 여러 개면 DB 락이나 별도 조정 수단이 필요합니다.</p></details><details class="qa"><summary>실패한 항목은 왜 따로 세나요?</summary><p>재시도 가능한 외부 오류와 사람의 검토가 필요한 데이터 품질 문제를 구분해야 원인을 숨기지 않고 다음 작업을 결정할 수 있기 때문입니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><a href="06-postgis.html">← 이전 글</a><a href="../index.html">전체 목차</a><a href="08-docker.html">다음 글 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>

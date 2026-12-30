@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="테스트 경계, PostGIS 통합 테스트, 고정 시드, 가짜 시계와 테스트 전용 API를 구분합니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>단위 테스트와 실제 백엔드 E2E는 무엇을 다르게 검증할까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="11-e2e">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>검증</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">검증</span><span>11 / 17</span><span>약 19분</span></div>
+      <h1>단위 테스트와 실제 백엔드 E2E는 무엇을 다르게 검증할까</h1><p class="article-lead">테스트 경계, PostGIS 통합 테스트, 고정 시드, 가짜 시계와 테스트 전용 API를 구분합니다.</p>
+      <button class="read-button" type="button" data-mark-read="11-e2e" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>가짜 서버에 붙은 프런트 테스트가 통과해도 실제 제품이 어긋날 수 있는 이유는?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">테스트는 연결한 범위만 증명합니다</a><a href="#section-2">재현 가능성이 E2E의 전제</a><a href="#section-3">검증 결과를 말할 때</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">고정 시드</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">E2E 제어</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">실제 API</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">DB 상태</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">브라우저 검증</span></div><figcaption>단위 테스트와 실제 백엔드 E2E는 무엇을 다르게 검증할까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>테스트는 연결한 범위만 증명합니다</h2><p>Service 단위 테스트는 저장소를 대체해 규칙을 빠르게 확인합니다. API 통합 테스트는 HTTP 매핑부터 DB까지 실제 조합을 확인합니다. 브라우저 E2E는 프런트 화면·쿠키·실제 백엔드의 흐름을 함께 확인합니다. 어느 하나가 다른 층의 검증을 대신하지는 않습니다. 특히 프런트 E2E가 손으로 만든 가짜 API만 쓰면 실제 응답 필드나 상태 코드가 바뀐 것을 놓칠 수 있습니다.</p><p>이 프로젝트의 <code>MapApiIT</code>와 월드컵 API 통합 테스트는 PostGIS가 있는 로컬 DB를 요구하고 <code>RUN_POSTGIS_IT=true</code>일 때 켜집니다. 기본 H2 테스트의 성공은 공간 함수·마이그레이션·실제 SQL의 정상 동작을 증명하지 않습니다.</p></section><section class="article-section" id="section-2"><h2>재현 가능성이 E2E의 전제</h2><p>격리 Compose 환경은 고정 시드와 <code>e2e</code> 프로필을 사용합니다. <code>/__e2e</code> 제어 API는 상태 초기화, 현재 시각, 완료 판 수, 다른 방문자의 선택 수, 발행 상태를 설정합니다. 매 테스트를 같은 시작 상태로 돌리고 한국 자정이나 29→30판처럼 기다리기 어려운 경계를 즉시 재현하려는 설계입니다.</p><p>제어 API에는 <code>@Profile("e2e")</code>가 붙어 일반 프로필에는 등록되지 않습니다. 하지만 프로필 제한만으로 공개 인터넷에 노출해도 된다는 뜻은 아닙니다. 격리 인스턴스의 네트워크 접근 범위와 데이터 분리는 별도로 확인해야 합니다. 테스트용 API가 공유 개발 데이터에 닿으면 자동화가 실제 투표와 일일 한도에 영향을 줍니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>제어 API는 E2E 프로필에만 등록됩니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/match/e2e/api/E2eControlController.java#L31-L39" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>/** 격리 E2E 인스턴스의 상태만 설정한다. 일반 API에는 등록하지 않는다. */
+@RestController
+@Profile(<span class="tok-string">&quot;e2e&quot;</span>)
+@RequestMapping(path = <span class="tok-string">&quot;/__e2e&quot;</span>, produces = MediaType.APPLICATION_JSON_VALUE)
+@Tag(name = <span class="tok-string">&quot;E2E 제어&quot;</span>, description = <span class="tok-string">&quot;격리 테스트 인스턴스 전용. 공유 개발·운영에서는 제공하지 않음&quot;</span>)
+<span class="tok-keyword">public</span> <span class="tok-keyword">class</span> E2eControlController {
+
+	<span class="tok-keyword">private</span> <span class="tok-keyword">final</span> E2eControlService service;
+	<span class="tok-keyword">private</span> <span class="tok-keyword">final</span> AnonymousVisitorCookie visitorCookie;</code></pre><div class="code-foot">src/main/java/com/geupjido/match/e2e/api/E2eControlController.java · 31–39행 · 46a140a</div></figure><figure class="code-figure"><figcaption>PostGIS 통합 테스트는 명시적으로 켭니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/test/java/com/geupjido/map/api/MapApiIT.java#L24-L31" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>
+@EnabledIfEnvironmentVariable(named = <span class="tok-string">&quot;RUN_POSTGIS_IT&quot;</span>, matches = <span class="tok-string">&quot;true&quot;</span>)
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles(<span class="tok-string">&quot;local&quot;</span>)
+@Transactional
+<span class="tok-keyword">class</span> MapApiIT {
+</code></pre><div class="code-foot">src/test/java/com/geupjido/map/api/MapApiIT.java · 24–31행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>검증 결과를 말할 때</h2><p>테스트 코드가 존재하는 것, 로컬에서 실행한 것, CI에서 통과한 것, 브라우저에서 실제로 확인한 것은 서로 다른 증거입니다. 학습 노트는 테스트의 주장과 실행 조건을 함께 적습니다. 운영 상태를 말하려면 당시 빌드 로그·배포 로그·API 응답을 봐야 합니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p><code>worldcup-e2e-control-api.md</code>와 <code>worldcup-e2e-fixture.md</code>에 테스트 계약과 시드가 문서화돼 있습니다. 여기서는 제어 API의 구조와 테스트 경계를 확인했으며 브라우저 E2E를 새로 실행하지 않았습니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>Mock 기반 단위 테스트와 통합 테스트의 차이는?</summary><p>단위 테스트는 한 규칙의 분기를 빠르게 검증하고, 통합 테스트는 실제 프레임워크·DB·설정의 연결을 검증합니다. 실패 원인을 찾는 깊이도 다릅니다.</p></details><details class="qa"><summary>가짜 시계를 왜 쓰나요?</summary><p>자정이나 주간 발행 시각을 기다리지 않고 같은 입력에서 같은 결과를 재현하기 위해서입니다.</p></details><details class="qa"><summary>E2E 제어 API를 운영에 열면 왜 위험한가요?</summary><p>초기화와 가짜 방문자·시각·발행 상태 변경 기능이 실제 데이터와 사용자 흐름을 바꿀 수 있기 때문입니다. 프로필과 네트워크 격리가 필요합니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><a href="10-deployment.html">← 이전 글</a><a href="../index.html">전체 목차</a><a href="12-schema-migration.html">다음 글 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>

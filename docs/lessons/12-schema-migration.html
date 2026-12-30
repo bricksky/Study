@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Flyway 버전, 무결성 제약, Hibernate validate와 배포 호환성을 연결합니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>스키마 변경은 왜 코드 배포와 따로 추적할까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="12-schema-migration">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>데이터베이스</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">데이터베이스</span><span>12 / 17</span><span>약 16분</span></div>
+      <h1>스키마 변경은 왜 코드 배포와 따로 추적할까</h1><p class="article-lead">Flyway 버전, 무결성 제약, Hibernate validate와 배포 호환성을 연결합니다.</p>
+      <button class="read-button" type="button" data-mark-read="12-schema-migration" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>새 컬럼과 제약을 추가할 때 이미 실행 중인 API는 어떻게 영향을 받을까?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">DB 스키마도 버전이 있는 프로그램입니다</a><a href="#section-2">validate는 자동 수정이 아닙니다</a><a href="#section-3">검증할 세 층</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">Flyway 버전</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">DDL 적용</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">제약 검증</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">Hibernate validate</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">API 실행</span></div><figcaption>스키마 변경은 왜 코드 배포와 따로 추적할까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>DB 스키마도 버전이 있는 프로그램입니다</h2><p>애플리케이션 코드는 Git으로 이력을 관리하지만, DB의 테이블·인덱스·제약은 서버에 계속 남습니다. Flyway는 번호가 붙은 마이그레이션을 순서대로 적용하고 실행 이력을 DB에 기록합니다. 이미 적용한 파일을 고치면 개발·운영 DB의 이력이 달라져 재현하기 어렵습니다. 그래서 새 변경은 새 버전 파일로 추가합니다.</p><p><code>V20__create_worldcup_vote.sql</code>은 게임과 별도로 확정 투표를 저장하는 테이블을 만들고 판 번호·선택 후보·중복을 DB 제약으로 검사합니다. 이 제약은 애플리케이션의 유효성 검사와 별개로 최종 무결성을 지킵니다. 잘못된 데이터가 다른 쓰기 경로에서 들어와도 DB가 거부할 수 있습니다.</p></section><section class="article-section" id="section-2"><h2>validate는 자동 수정이 아닙니다</h2><p>환경 설정의 <code>ddl-auto: validate</code>는 Hibernate가 매핑과 스키마를 검증하게 합니다. Hibernate가 테이블을 자동 생성하거나 수정하는 <code>update</code>와 다릅니다. Flyway로 변경을 적용하고, 애플리케이션은 예상한 구조인지 확인하는 책임 분리입니다.</p><p>배포 순서도 중요합니다. 새 코드가 새 컬럼을 요구하면 마이그레이션 전에는 실행할 수 없습니다. 반대로 롤백한 이전 JAR가 변경된 스키마와 호환되지 않을 수 있습니다. 컬럼 이름 교체처럼 파괴적인 변경은 ‘새 컬럼 추가 → 양쪽 읽기/쓰기 → 데이터 이관 → 옛 컬럼 제거’처럼 단계적으로 설계해야 합니다. 이 문장은 일반적인 설계 원칙이며 모든 마이그레이션에 실제로 적용됐다는 주장은 아닙니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>DB 제약이 판 번호와 중복을 지킵니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/resources/db/migration/V20__create_worldcup_vote.sql#L16-L26" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>    selected_at         TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT pk_worldcup_vote
+        PRIMARY KEY (game_id, round_number),
+    CONSTRAINT fk_worldcup_vote_game
+        FOREIGN KEY (game_id) REFERENCES worldcup_game (id),
+    CONSTRAINT chk_worldcup_vote_round
+        CHECK (round_number BETWEEN <span class="tok-number">1</span> <span class="tok-keyword">AND</span> <span class="tok-number">10</span>),
+    CONSTRAINT chk_worldcup_vote_distinct_candidates
+        CHECK (left_complex_id &lt;&gt; right_complex_id),
+    CONSTRAINT chk_worldcup_vote_selected_candidate</code></pre><div class="code-foot">src/main/resources/db/migration/V20__create_worldcup_vote.sql · 16–26행 · 46a140a</div></figure><figure class="code-figure"><figcaption>Hibernate는 스키마를 검증합니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/resources/application-dev.yml#L13-L16" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>  jpa:
+    hibernate:
+      ddl-auto: validate
+  task:</code></pre><div class="code-foot">src/main/resources/application-dev.yml · 13–16행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>검증할 세 층</h2><p>DDL 문법과 제약은 PostgreSQL·PostGIS에서 적용해 봐야 합니다. JPA 매핑은 애플리케이션 기동 시 validate 결과로 확인합니다. 기존 데이터가 있는 DB에서 마이그레이션이 성공하는지도 별개입니다. H2 테스트만으로 PostGIS 타입·함수·인덱스·기존 데이터 호환성을 증명할 수 없습니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p><code>WeeklyReportSchemaIT</code> 등 실제 PostgreSQL 통합 테스트는 마이그레이션의 제약을 검증합니다. 이 글의 코드 확인만으로 기존 운영 데이터에 모든 향후 변경이 안전하다고 보장하지 않습니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>Flyway 적용 파일을 수정하면 왜 문제가 되나요?</summary><p>이미 적용한 DB의 체크섬과 저장소 파일이 달라집니다. 환경마다 실제 스키마가 갈라질 수 있으므로 새 버전으로 변경 이력을 쌓습니다.</p></details><details class="qa"><summary>Hibernate validate와 update의 차이는?</summary><p>validate는 매핑과 DB 스키마를 비교해 불일치를 알리고, update는 스키마 변경을 시도합니다. 이 프로젝트는 Flyway를 변경 주체로 둡니다.</p></details><details class="qa"><summary>JAR만 이전 버전으로 되돌리면 DB도 원복되나요?</summary><p>아닙니다. DB 마이그레이션은 남습니다. 이전 버전 코드가 새 스키마를 읽고 쓸 수 있게 호환성을 설계해야 합니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><a href="11-e2e.html">← 이전 글</a><a href="../index.html">전체 목차</a><a href="13-trade-matching.html">다음 글 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>

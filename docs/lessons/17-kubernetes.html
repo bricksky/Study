@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Pod·Service·Deployment·Probe를 현재 systemd/Compose 구성과 비교하는 학습 장입니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>Kubernetes로 옮긴다면 무엇이 바뀌고 무엇은 그대로일까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="17-kubernetes">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>개념 비교</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">개념 비교</span><span>17 / 17</span><span>약 18분</span></div>
+      <h1>Kubernetes로 옮긴다면 무엇이 바뀌고 무엇은 그대로일까</h1><p class="article-lead">Pod·Service·Deployment·Probe를 현재 systemd/Compose 구성과 비교하는 학습 장입니다.</p>
+      <button class="read-button" type="button" data-mark-read="17-kubernetes" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>컨테이너 오케스트레이션은 이 프로젝트의 어떤 문제를 풀 수 있고, 지금은 왜 쓰지 않을까?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">먼저 현재 상태를 정확히 설명합니다</a><a href="#section-2">대응 관계를 외우기보다 책임을 봅니다</a><a href="#section-3">도입 판단은 실제 병목에서 시작합니다</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">현재: systemd</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">E2E: Compose</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">비교: Deployment</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">Service</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">Probe</span></div><figcaption>Kubernetes로 옮긴다면 무엇이 바뀌고 무엇은 그대로일까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>먼저 현재 상태를 정확히 설명합니다</h2><p>급지도 개발 API는 단일 EC2에서 JAR를 systemd 서비스로 실행하고 Caddy가 앞에 있습니다. 격리 E2E는 Docker Compose로 API·PostGIS·Redis를 올립니다. 저장소에는 Kubernetes 배포 매니페스트나 클러스터 운영 근거가 없습니다. 따라서 이 장의 Kubernetes 내용은 <strong>도입 사례가 아니라 개념 비교</strong>입니다.</p><p>현재 systemd는 프로세스를 시작·재시작하고 서비스 환경을 주입합니다. Compose는 여러 컨테이너의 네트워크와 의존성을 로컬/CI 환경에서 조합합니다. 둘 다 ‘한 프로세스가 죽으면 다시 띄운다’는 문제 일부를 다루지만, 여러 노드에 복제본을 배치하고 서비스 발견·점진 배포를 제어하는 것은 Kubernetes가 다루는 범위입니다.</p></section><section class="article-section" id="section-2"><h2>대응 관계를 외우기보다 책임을 봅니다</h2><p>Kubernetes의 Pod는 함께 배치되는 컨테이너의 실행 단위, Deployment는 원하는 복제본 수와 업데이트 전략, Service는 변화하는 Pod 주소 앞의 안정적인 접속 지점입니다. readiness probe는 요청을 받을 준비 여부, liveness probe는 재시작 필요 여부를 판단합니다. Compose의 <code>depends_on: service_healthy</code>와 단어가 비슷해도 배포 중 트래픽 전환까지 같은 방식으로 제어하는 것은 아닙니다.</p><p>DB 연결 풀의 최대 연결 수는 API 복제본 수만큼 누적될 수 있습니다. 단일 EC2에서 괜찮던 Hikari 설정을 복제본 3개로 옮기면 DB 동시 연결 상한을 다시 계산해야 합니다. 익명 쿠키는 어느 복제본으로 가도 같은 DB에서 식별자를 찾을 수 있어야 하고, in-memory 실행 중 플래그인 AtomicBoolean은 Pod마다 별도이므로 전역 배치 중복 방지로 쓸 수 없습니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>현재 개발 API는 systemd가 JAR를 실행합니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/scripts/deploy/geupjido-dev.service#L10-L20" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>WorkingDirectory=/opt/geupjido
+Environment=SPRING_PROFILES_ACTIVE=dev
+Environment=SERVER_ADDRESS=<span class="tok-number">127.0</span>.<span class="tok-number">0.1</span>
+Environment=REDIS_HOST=<span class="tok-number">127.0</span>.<span class="tok-number">0.1</span>
+EnvironmentFile=/etc/geupjido/dev.env
+ExecStart=/usr/bin/java -Xms128m -Xmx448m -jar /opt/geupjido/geupjido-backend.jar
+Restart=on-failure
+RestartSec=<span class="tok-number">5</span>
+SuccessExitStatus=<span class="tok-number">143</span>
+TimeoutStopSec=<span class="tok-number">30</span>
+NoNewPrivileges=<span class="tok-keyword">true</span></code></pre><div class="code-foot">scripts/deploy/geupjido-dev.service · 10–20행 · 46a140a</div></figure><figure class="code-figure"><figcaption>Compose는 격리 E2E에서 사용합니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/compose.e2e.yml#L27-L35" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: e2e
+      E2E_COOKIE_SECURE: ${E2E_COOKIE_SECURE:-<span class="tok-keyword">false</span>}
+    ports:</code></pre><div class="code-foot">compose.e2e.yml · 27–35행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>도입 판단은 실제 병목에서 시작합니다</h2><p>고가용성, 복제본별 무중단 배포, 여러 서비스 운영이 필요하다면 Kubernetes를 검토할 수 있습니다. 반대로 작은 단일 API에서 클러스터 운영 비용·네트워크·관측성·시크릿 관리 부담이 더 크다면 현 구조가 합리적일 수 있습니다. 면접에서는 ‘Kubernetes를 썼다’고 말하기보다 현재 구성에서 어떤 장애를 감수했고, 규모가 커지면 어떤 경계를 바꾸겠는지 설명하는 편이 정확합니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p>저장소의 systemd 서비스, E2E Compose, 배포 워크플로를 근거로 현재 구성을 확인했습니다. Kubernetes 관련 실행 결과·성능 수치·배포 경험을 이 프로젝트의 검증 결과로 제시하지 않습니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>Pod와 Service의 차이는?</summary><p>Pod는 실제 컨테이너 실행 단위이고 Service는 교체·재시작될 수 있는 Pod 집합에 안정적인 네트워크 주소를 제공합니다.</p></details><details class="qa"><summary>readiness와 liveness는 어떻게 다른가요?</summary><p>readiness 실패는 트래픽 대상에서 제외할 신호이고, liveness 실패는 컨테이너를 재시작할 신호입니다. 같은 경로를 무조건 두 용도로 쓰면 일시적 DB 장애 때 불필요한 재시작이 생길 수 있습니다.</p></details><details class="qa"><summary>이 프로젝트에 Kubernetes를 바로 쓰지 않은 이유를 어떻게 말하나요?</summary><p>현재 확인되는 개발 환경은 단일 EC2 JAR 배포이며, 여러 노드·복제본 운영이 요구되는 증거는 없습니다. 새로운 운영 복잡성보다 실제 장애 요구와 규모를 먼저 측정하겠다고 설명합니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><a href="16-failure-observability.html">← 이전 글</a><a href="../index.html">전체 목차</a><a href="../index.html">목차로 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>

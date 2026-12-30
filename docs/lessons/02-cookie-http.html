@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="HTTP 무상태성, 쿠키 속성, CORS, 캐시 제어를 월드컵 API와 함께 봅니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>익명 사용자를 기억하는 쿠키는 어디까지 믿을 수 있을까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="02-cookie-http">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>네트워크</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">네트워크</span><span>02 / 17</span><span>약 16분</span></div>
+      <h1>익명 사용자를 기억하는 쿠키는 어디까지 믿을 수 있을까</h1><p class="article-lead">HTTP 무상태성, 쿠키 속성, CORS, 캐시 제어를 월드컵 API와 함께 봅니다.</p>
+      <button class="read-button" type="button" data-mark-read="02-cookie-http" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>로그인이 없는 사용자의 지난 투표를 서버는 어떻게 다시 찾을까?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">HTTP는 이전 요청을 자동으로 기억하지 않습니다</a><a href="#section-2">CORS와 쿠키는 다른 문제입니다</a><a href="#section-3">식별과 검증</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">첫 시작</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">Set-Cookie</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">다음 요청 Cookie</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">UUID 검증</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">방문자 기록 조회</span></div><figcaption>익명 사용자를 기억하는 쿠키는 어디까지 믿을 수 있을까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>HTTP는 이전 요청을 자동으로 기억하지 않습니다</h2><p>서버가 같은 브라우저의 다음 요청을 알아보려면 식별자를 주고받아야 합니다. 이 프로젝트는 첫 게임 시작 때 임의의 UUID를 만들고 <code>gjd_uid</code> 쿠키에 담습니다. 이후 브라우저가 같은 출처의 요청에 쿠키를 붙이면 서버가 그 UUID로 게임·선택 기록을 찾습니다. 식별자가 있다는 사실과 사용자가 인증됐다는 사실은 다릅니다. 이 쿠키는 익명 방문자 구분 수단입니다.</p><p><code>HttpOnly</code>는 JavaScript의 쿠키 읽기를 제한하고, <code>Secure</code>는 HTTPS 연결에서만 전송되도록 하며, <code>SameSite=Lax</code>는 교차 사이트 요청에서 쿠키 전송을 제한합니다. 세 속성이 하는 일은 서로 다릅니다. 특히 Secure는 환경 설정으로 켜지므로 로컬 HTTP 테스트와 HTTPS 브라우저 테스트의 동작이 달라질 수 있습니다.</p></section><section class="article-section" id="section-2"><h2>CORS와 쿠키는 다른 문제입니다</h2><p>CORS는 브라우저가 다른 출처의 응답을 프런트 JavaScript에 허용할지 판단하는 규칙입니다. 쿠키가 붙는지 여부에는 요청의 출처·자격 증명 옵션·쿠키 속성도 함께 관여합니다. CORS를 허용했다고 쿠키가 자동 전송되는 것은 아닙니다. 반대로 서버 간 요청에는 브라우저의 CORS 검사가 적용되지 않습니다.</p><p>지도 응답은 민심 급지와 표 수가 바뀔 수 있어 <code>Cache-Control: no-store</code>로 보냅니다. 이것은 브라우저 캐시 정책이지 DB 조회를 빠르게 해 주는 Redis 캐시가 아닙니다. 코드에서 Redis 연결 설정은 확인되지만, 이 조회가 Redis에 캐시된다는 근거는 발견하지 못했습니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>쿠키 속성은 응답을 만들 때 지정합니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/user/api/AnonymousVisitorCookie.java#L29-L38" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>		UUID anonymousId = UUID.randomUUID();
+		String setCookie = ResponseCookie.from(NAME, anonymousId.toString())
+			.httpOnly(<span class="tok-keyword">true</span>)
+			.secure(secure)
+			.sameSite(<span class="tok-string">&quot;Lax&quot;</span>)
+			.path(<span class="tok-string">&quot;/&quot;</span>)
+			.maxAge(MAX_AGE)
+			.build()
+			.toString();
+		<span class="tok-keyword">return</span> <span class="tok-keyword">new</span> Visitor(anonymousId, setCookie);</code></pre><div class="code-foot">src/main/java/com/geupjido/user/api/AnonymousVisitorCookie.java · 29–38행 · 46a140a</div></figure><figure class="code-figure"><figcaption>변하는 지도 응답은 저장하지 않게 합니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/map/api/MapController.java#L115-L117" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>		<span class="tok-comment">// 급지와 표 수는 집계 후 달라질 수 있어 브라우저의 오래된 캐시를 쓰지 않는다.</span>
+		<span class="tok-keyword">return</span> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+	}</code></pre><div class="code-foot">src/main/java/com/geupjido/map/api/MapController.java · 115–117행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>식별과 검증</h2><p>쿠키에 들어온 문자열은 외부 입력입니다. 서버는 UUID 파싱, 버전 4 여부, 정규 문자열 형태를 확인하고 잘못된 값은 사용하지 않습니다. 같은 쿠키를 다시 받으면 식별자를 재발급하지 않아 기존 기록을 이어 봅니다. 쿠키 탈취나 삭제가 일어나면 익명 기록의 연속성은 깨질 수 있으므로, 이 방식을 계정 인증이나 강한 본인 확인으로 설명하면 안 됩니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p><code>AnonymousVisitorCookieTest</code>는 첫 발급의 HttpOnly·Secure·SameSite·Max-Age와 기존/잘못된 값 처리를 확인합니다. <code>MapApiIT</code>는 실제 PostGIS 환경에서 지도 응답을 검사하지만 환경 변수가 없으면 실행되지 않습니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>HttpOnly면 CSRF도 막히나요?</summary><p>아닙니다. HttpOnly는 스크립트의 쿠키 읽기를 막습니다. 브라우저는 조건에 맞으면 쿠키를 요청에 붙이므로 CSRF 위험은 SameSite와 요청 설계 등으로 따로 다뤄야 합니다.</p></details><details class="qa"><summary>CORS를 허용하면 인증이 되나요?</summary><p>아닙니다. CORS는 브라우저의 읽기 허용 정책입니다. 서버는 쿠키 값과 요청의 권한을 별도로 판단해야 합니다.</p></details><details class="qa"><summary>no-store와 Redis 캐시는 무엇이 다르나요?</summary><p>no-store는 HTTP 응답을 클라이언트가 보관하지 말라는 지시입니다. Redis 캐시는 서버가 데이터를 재사용하기 위해 저장하는 별도 계층입니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><a href="01-request-path.html">← 이전 글</a><a href="../index.html">전체 목차</a><a href="03-spring-layers.html">다음 글 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>

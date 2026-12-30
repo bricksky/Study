@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="중복 제거 키, 시간 순서, 서로 다른 방문자 수와 급지 발행 조건을 따라갑니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>원본 투표 수와 유효표 수는 왜 다를까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="14-vote-aggregation">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>데이터 파이프라인</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">데이터 파이프라인</span><span>14 / 17</span><span>약 19분</span></div>
+      <h1>원본 투표 수와 유효표 수는 왜 다를까</h1><p class="article-lead">중복 제거 키, 시간 순서, 서로 다른 방문자 수와 급지 발행 조건을 따라갑니다.</p>
+      <button class="read-button" type="button" data-mark-read="14-vote-aggregation" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>투표 행이 50개 있어도 왜 민심 급지가 아직 발행되지 않을 수 있을까?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">행 수가 곧 신뢰할 수 있는 표 수는 아닙니다</a><a href="#section-2">발행 조건은 세 수치의 교집합</a><a href="#section-3">정책 테스트와 측정의 차이</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">확정 투표</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">시각순 정렬</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">일일 쌍 중복 제거</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">권역별 집계</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">50 · 10 · 20 조건</span></div><figcaption>원본 투표 수와 유효표 수는 왜 다를까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>행 수가 곧 신뢰할 수 있는 표 수는 아닙니다</h2><p>같은 익명 방문자가 같은 단지 쌍을 하루에 여러 번 만나면 원본에는 여러 선택이 남을 수 있습니다. 집계 정책은 한국 날짜, 방문자, 순서와 무관한 단지 쌍을 키로 삼아 하루의 첫 선택만 유효표로 남깁니다. 양쪽 단지의 순서가 바뀌어도 같은 쌍으로 보도록 문자열 순서를 정규화합니다. 원본 기록을 지우는 것이 아니라 발행 계산에 들어갈 표를 고르는 단계입니다.</p><p>입력은 선택 시각, 게임 ID, 판 번호 순으로 정렬합니다. 그 순서에서 하루가 바뀌면 ‘오늘 본 쌍’ 집합을 비웁니다. 따라서 중복 제거의 의미는 시간대와 정렬에 의존합니다. 서버 기본 시간대를 그대로 쓰거나 순서를 바꾸면 경계 날짜의 결과가 달라질 수 있습니다.</p></section><section class="article-section" id="section-2"><h2>발행 조건은 세 수치의 교집합</h2><p>권역의 민심 순위 준비 조건은 유효표 50개, 서로 다른 방문자 10명, 권역 간 유효표 20개를 모두 만족하는 것입니다. 50명이 같은 권역 안에서만 선택했다면 교차 표 조건을 채우지 못합니다. 방문자 한 명이 50번 선택했다면 방문자 조건을 채우지 못합니다. ‘표를 모으는 중’ 상태는 이 세 조건의 결과이지 화면에 보이는 단순 원본 행 수가 아닙니다.</p><p>같은 권역끼리의 비교는 그 권역의 집계에 한 번 들어가고, 다른 권역끼리의 비교는 양쪽 권역에 반영됩니다. 따라서 권역별 유효표 수의 합이 전체 투표 행 수와 반드시 같지는 않습니다. 집계 수치를 비교할 때 단위를 먼저 확인해야 합니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>발행에 필요한 세 조건<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/match/service/WorldcupVoteEligibilityPolicy.java#L23-L27" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>	<span class="tok-keyword">private</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> ZoneId SEOUL = ZoneId.of(<span class="tok-string">&quot;Asia/Seoul&quot;</span>);
+	<span class="tok-keyword">public</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> <span class="tok-keyword">int</span> MIN_VOTES = <span class="tok-number">50</span>;
+	<span class="tok-keyword">public</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> <span class="tok-keyword">int</span> MIN_VISITORS = <span class="tok-number">10</span>;
+	<span class="tok-keyword">public</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> <span class="tok-keyword">int</span> MIN_CROSS_ZONE_VOTES = <span class="tok-number">20</span>;
+</code></pre><div class="code-foot">src/main/java/com/geupjido/match/service/WorldcupVoteEligibilityPolicy.java · 23–27행 · 46a140a</div></figure><figure class="code-figure"><figcaption>하루 같은 단지 쌍의 첫 선택만 반영합니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/match/service/WorldcupVoteEligibilityPolicy.java#L76-L85" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>				seenToday.clear();
+				currentDate = date;
+			}
+			<span class="tok-keyword">if</span> (!seenToday.add(DailyPair.from(vote))) {
+				<span class="tok-keyword">return</span>;
+			}
+			onValidVote.accept(vote);
+			byZone.computeIfAbsent(vote.leftZoneId(), ignored -&gt; <span class="tok-keyword">new</span> MutableZoneCount())
+				.add(vote.anonymousId(), vote.crossZone());
+			<span class="tok-keyword">if</span> (vote.crossZone()) {</code></pre><div class="code-foot">src/main/java/com/geupjido/match/service/WorldcupVoteEligibilityPolicy.java · 76–85행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>정책 테스트와 측정의 차이</h2><p><code>WorldcupVoteEligibilityPolicyTest</code>는 경계 값과 중복 규칙을 확인합니다. 이것은 정책 계산의 증거이고, 실제 사용자 참여가 충분히 모일지 예측하는 통계적 증거는 아닙니다. 50·10·20은 현재 제품 정책의 발행 임계값입니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p><code>WorldcupVoteEligibilityPolicyTest</code>는 유효표의 순서·중복·발행 임계값을 다룹니다. 현재 실제 서비스의 투표 참여량이나 발행 권역 수를 이 테스트로 추정하지 않습니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>중복 제거 키에 날짜가 왜 필요한가요?</summary><p>같은 사람이 같은 쌍을 다른 날 다시 비교한 것은 새 날의 선택으로 인정할 수 있기 때문입니다. 날짜 경계는 Asia/Seoul로 계산합니다.</p></details><details class="qa"><summary>단지 쌍을 정렬하는 이유는?</summary><p>왼쪽·오른쪽이 뒤바뀐 대진도 같은 쌍으로 식별해 중복을 놓치지 않기 위해서입니다.</p></details><details class="qa"><summary>발행 조건에 방문자 수가 있는 이유는?</summary><p>표 수만 보면 소수 방문자의 반복 참여로 급지가 형성될 수 있어 참여의 분산을 별도 조건으로 확인합니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><a href="13-trade-matching.html">← 이전 글</a><a href="../index.html">전체 목차</a><a href="15-ranking.html">다음 글 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="엔티티 식별, 후보 평가, 검증된 연결 재사용과 데이터 품질의 경계를 봅니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>외부 실거래를 단지에 붙일 때 왜 ‘비슷한 이름’만으로 부족할까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="13-trade-matching">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>데이터 파이프라인</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">데이터 파이프라인</span><span>13 / 17</span><span>약 19분</span></div>
+      <h1>외부 실거래를 단지에 붙일 때 왜 ‘비슷한 이름’만으로 부족할까</h1><p class="article-lead">엔티티 식별, 후보 평가, 검증된 연결 재사용과 데이터 품질의 경계를 봅니다.</p>
+      <button class="read-button" type="button" data-mark-read="13-trade-matching" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>공공 API의 아파트 이름이 내부 단지 이름과 다를 때 무엇을 기준으로 연결할까?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">문자열 유사도는 식별자가 아닙니다</a><a href="#section-2">왜 500개씩 트랜잭션을 나누나</a><a href="#section-3">정확성의 검증</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">거래 원본</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">법정동 범위</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">후보 단지</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">정확·승인 별칭</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">연결 또는 보류</span></div><figcaption>외부 실거래를 단지에 붙일 때 왜 ‘비슷한 이름’만으로 부족할까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>문자열 유사도는 식별자가 아닙니다</h2><p>외부 거래에는 주소·법정동·단지명 같은 값이 오지만 내부 단지 ID가 그대로 들어오지 않습니다. 이름이 비슷한 단지가 같은 법정동에 여러 개 있을 수 있고, 단지 이름의 띄어쓰기나 통칭도 다릅니다. 잘못 연결한 거래는 대표 가격·초기 급지까지 오염시킬 수 있어, ‘가장 가까운 이름’을 자동으로 확정하는 전략은 위험합니다.</p><p>이 프로젝트는 법정동 범위를 먼저 분류하고 후보 단지를 찾습니다. 이전에 검증한 원본 식별 조합이 있으면 현재 후보의 단지·권역 조건을 다시 확인해 재사용합니다. 그렇지 않으면 후보 평가가 <code>NAME_EXACT</code> 또는 <code>NAME_APPROVED_ALIAS</code>일 때만 자동 연결합니다. 나머지는 상태를 집계하고 보류합니다.</p></section><section class="article-section" id="section-2"><h2>왜 500개씩 트랜잭션을 나누나</h2><p>연결 서비스는 거래 ID를 커서로 쓰고 500개씩 처리합니다. 배치마다 <code>TransactionTemplate</code>을 실행하므로 한 번에 전체 거래를 긴 트랜잭션으로 잡지 않습니다. 긴 트랜잭션은 락과 커넥션을 오래 점유하고 실패 시 재작업 범위도 커집니다. 청크 크기는 운영 환경의 성능 측정으로 조정할 수 있지만, 코드의 500이 모든 환경의 최적값이라는 뜻은 아닙니다.</p><p>권역이 없는 후보나 범위를 확정할 수 없는 거래는 별도 수치로 남습니다. 현재 월의 문제 건도 별도로 셉니다. 이 집계가 있어야 ‘처리가 완료됐다’는 말이 실제로 몇 건 연결되고 몇 건 보류됐는지 설명할 수 있습니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>배치마다 트랜잭션을 나눕니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/batch/trade/service/ApartmentTradeExactLinkService.java#L30-L34" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>
+	<span class="tok-keyword">private</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> <span class="tok-keyword">int</span> BATCH_SIZE = <span class="tok-number">500</span>;
+	<span class="tok-keyword">private</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> DateTimeFormatter DEAL_MONTH_FORMAT =
+		DateTimeFormatter.ofPattern(<span class="tok-string">&quot;yyyyMM&quot;</span>);
+</code></pre><div class="code-foot">src/main/java/com/geupjido/batch/trade/service/ApartmentTradeExactLinkService.java · 30–34행 · 46a140a</div></figure><figure class="code-figure"><figcaption>정확 일치 또는 승인된 별칭만 자동 연결합니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/batch/trade/service/ApartmentTradeExactLinkService.java#L197-L207" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>			var assessment = assessmentService.assess(trade, candidates);
+			Status status = assessment.status();
+			assessments.merge(status, 1L, Long::sum);
+			<span class="tok-keyword">if</span> (status != Status.NAME_EXACT
+				&amp;&amp; status != Status.NAME_APPROVED_ALIAS) {
+				continue;
+			}
+			String selectedId = assessment.candidateIds().getFirst();
+			Complex candidate = candidates.stream()
+				.filter(value -&gt; value.getId().equals(selectedId))
+				.findFirst()</code></pre><div class="code-foot">src/main/java/com/geupjido/batch/trade/service/ApartmentTradeExactLinkService.java · 197–207행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>정확성의 검증</h2><p><code>ApartmentTradeExactLinkServiceTest</code>는 후보 평가와 검증된 연결의 조건을 단위 테스트로 확인합니다. 실제 공공 API 원본의 표기 다양성과 누락은 별도 데이터 감사가 필요합니다. 테스트가 있더라도 외부 원본이 바뀌면 신규 충돌을 계속 관찰해야 합니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p><code>ApartmentTradeExactLinkServiceTest</code>에서 자동 연결과 보류 분기를 확인할 수 있습니다. 실제 공공 데이터의 연결률·오류율은 이 글에서 새로 측정하지 않았습니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>이름이 가장 비슷한 단지를 고르면 왜 안 되나요?</summary><p>동명이거나 통칭이 비슷한 다른 단지에 거래가 잘못 붙을 수 있고, 이후 대표 가격과 급지 계산까지 영향을 주기 때문입니다.</p></details><details class="qa"><summary>검증된 원본 조합을 재사용해도 다시 확인하는 이유는?</summary><p>단지의 권역이나 활성 상태가 바뀌었을 수 있습니다. 과거에 맞았던 연결이 현재의 도메인 조건도 만족하는지 검사해야 합니다.</p></details><details class="qa"><summary>청크별 트랜잭션의 장점은?</summary><p>락·커넥션 점유와 실패 시 되돌릴 범위를 제한합니다. 다만 전체 작업의 완전한 원자성은 제공하지 않으므로 진행 상태와 재실행 설계가 필요합니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><a href="12-schema-migration.html">← 이전 글</a><a href="../index.html">전체 목차</a><a href="14-vote-aggregation.html">다음 글 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>

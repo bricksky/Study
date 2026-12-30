@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="정렬의 결정성, 동점 처리, 초기 급지 전환, 필터와 순위의 순서를 봅니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>전체 순위와 화면 탭 순위는 왜 같은 숫자가 아닐까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="15-ranking">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>애플리케이션</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">애플리케이션</span><span>15 / 17</span><span>약 18분</span></div>
+      <h1>전체 순위와 화면 탭 순위는 왜 같은 숫자가 아닐까</h1><p class="article-lead">정렬의 결정성, 동점 처리, 초기 급지 전환, 필터와 순위의 순서를 봅니다.</p>
+      <button class="read-button" type="button" data-mark-read="15-ranking" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>1급지 탭에 10개만 보여도 권역의 순위가 1~10이 아닐 수 있는 이유는?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">순위를 먼저 매기고 필터를 적용합니다</a><a href="#section-2">초기 기준과 민심 기준</a><a href="#section-3">결정성과 일관성을 검증합니다</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">지역 전체 조회</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">급지·점수 정렬</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">전체 순위 부여</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">탭·상승 필터</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">목록 응답</span></div><figcaption>전체 순위와 화면 탭 순위는 왜 같은 숫자가 아닐까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>순위를 먼저 매기고 필터를 적용합니다</h2><p><code>RankingQueryService</code>는 선택 지역의 전체 권역을 가져와 정렬하고, 순위를 붙인 뒤 급지 탭과 상승·하락 정렬을 적용합니다. 따라서 화면에서 1급지만 보더라도 <code>rank</code>는 그 지역 전체에서의 순위입니다. 탭 목록의 행 번호와 순위 숫자는 다른 개념입니다. 서울·경기인천·전체 필터를 바꾸면 비교 집합 자체가 바뀌므로 순위도 달라질 수 있습니다.</p><p>정렬 기준은 급지 숫자 오름차순, 점수 내림차순, 유효표 수 내림차순, 이름, ID입니다. 마지막 이름과 ID까지 정하면 동점인 경우에도 결과 순서가 안정적입니다. 정렬 기준이 모호하면 같은 데이터에서도 목록이 흔들리고, 페이지 이동이나 이전 결과 비교가 어려워집니다.</p></section><section class="article-section" id="section-2"><h2>초기 기준과 민심 기준</h2><p>민심 급지가 아직 발행되지 않은 권역도 처음부터 목록에 남기기 위해 초기 급지를 임시 기준으로 사용합니다. 민심 급지가 발행되면 해당 값과 점수로 바꿉니다. 응답의 <code>rankingBasis</code>는 그 권역의 순위 근거가 무엇인지 알려 줍니다. 초기 기준의 권역을 숨기면 서비스 시작 초기에 순위 화면이 비게 되므로 정책적으로 다른 선택을 한 것입니다.</p><p>오름·내림은 직전 성공 발행 급지와 현재 급지 숫자를 비교합니다. 급지 숫자가 작아지면 위로 올라간 것입니다. 순위 번호가 바뀌었다는 뜻과 혼동하면 안 됩니다. 첫 발행 전에는 이전 발행값이 없어서 변동도 없습니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>동점까지 결정하는 정렬 기준<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/ranking/service/RankingQueryService.java#L24-L34" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>	<span class="tok-keyword">private</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> BigDecimal SCORE_BASE = <span class="tok-keyword">new</span> BigDecimal(<span class="tok-string">&quot;100&quot;</span>);
+	<span class="tok-keyword">private</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> BigDecimal SCORE_SCALE = BigDecimal.TEN;
+	<span class="tok-keyword">private</span> <span class="tok-keyword">static</span> <span class="tok-keyword">final</span> Comparator&lt;Candidate&gt; RANK_ORDER = Comparator
+		.comparing(Candidate::tier, Comparator.nullsLast(Comparator.naturalOrder()))
+		.thenComparing(Candidate::score, Comparator.nullsLast(Comparator.reverseOrder()))
+		.thenComparing((Candidate item) -&gt; item.source().validVoteCount(),
+			Comparator.reverseOrder())
+		.thenComparing(item -&gt; item.source().name())
+		.thenComparing(item -&gt; item.source().id());
+
+	<span class="tok-keyword">private</span> <span class="tok-keyword">final</span> RankingRepository repository;</code></pre><div class="code-foot">src/main/java/com/geupjido/ranking/service/RankingQueryService.java · 24–34행 · 46a140a</div></figure><figure class="code-figure"><figcaption>전체 순위를 부여한 다음 화면 목록을 거릅니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/src/main/java/com/geupjido/ranking/service/RankingQueryService.java#L67-L77" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>				source.validVoteCount(), source.participantCount(),
+				source.crossZoneVoteCount()));
+		}
+
+		List&lt;RankingView.Zone&gt; visible = ranked.stream()
+			.filter(item -&gt; inTab(item, tab))
+			.filter(item -&gt; matchesSort(item, sort))
+			.sorted(listOrder(tab, sort))
+			.toList();
+		List&lt;RankingView.GradeCount&gt; gradeCounts = <span class="tok-keyword">new</span> ArrayList&lt;&gt;(<span class="tok-number">5</span>);
+		for (<span class="tok-keyword">int</span> grade = <span class="tok-number">1</span>; grade &lt;= <span class="tok-number">5</span>; grade++) {</code></pre><div class="code-foot">src/main/java/com/geupjido/ranking/service/RankingQueryService.java · 67–77행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>결정성과 일관성을 검증합니다</h2><p>조회 Service는 <code>REPEATABLE_READ</code>로 발행 상태와 권역 목록을 한 요청에서 읽습니다. 테스트는 지역별 전체 순위와 급지 수, 탭이 순위 번호를 다시 만들지 않는 점을 확인합니다. 정렬의 정확성은 예시 몇 개만 보는 것보다 동점과 초기/민심 전환을 포함해 검증해야 합니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p><code>RankingQueryServiceTest</code>는 지역 전체 순위·급지 탭의 순위 유지·첫 발행 전 초기 순위를 확인합니다. <code>RankingApiIT</code>는 실제 DB 응답의 지역별 집계와 목록을 검증합니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>필터 뒤에 순위를 매기면 어떤 문제가 있나요?</summary><p>1급지 탭만 보고 새로 1~N을 붙이면 사용자가 보는 전체 지역 순위와 다른 숫자가 됩니다. 정책이 전체 순위라면 정렬·번호 부여를 먼저 해야 합니다.</p></details><details class="qa"><summary>동점에서 ID를 마지막 기준으로 쓰는 이유는?</summary><p>동일한 급지·점수·표 수·이름이 있어도 결과를 결정적으로 만들기 위해서입니다.</p></details><details class="qa"><summary>‘많이 오른 곳’은 순위 변화인가요?</summary><p>현재 구현은 이전 발행 급지와 현재 급지의 숫자 차이를 기준으로 합니다. 순위 번호 변화와는 구분해 설명해야 합니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><a href="14-vote-aggregation.html">← 이전 글</a><a href="../index.html">전체 목차</a><a href="16-failure-observability.html">다음 글 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>

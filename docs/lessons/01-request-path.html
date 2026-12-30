@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="DNS, TLS, HTTP, 리버스 프록시와 포트를 한 번의 지도 요청으로 연결해 봅니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>브라우저 요청은 어떻게 Java 프로세스에 닿을까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="01-request-path">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>네트워크</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">네트워크</span><span>01 / 17</span><span>약 14분</span></div>
+      <h1>브라우저 요청은 어떻게 Java 프로세스에 닿을까</h1><p class="article-lead">DNS, TLS, HTTP, 리버스 프록시와 포트를 한 번의 지도 요청으로 연결해 봅니다.</p>
+      <button class="read-button" type="button" data-mark-read="01-request-path" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>https 주소를 열었을 때 실제로 8080번 포트의 Spring API가 응답하는 과정은 무엇일까?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">주소를 찾는 일과 요청을 처리하는 일</a><a href="#section-2">프로젝트에서 연결한 경계</a><a href="#section-3">실패를 구분하는 순서</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">브라우저</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">DNS · TCP · TLS</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">Caddy :443</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">Spring :8080</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">PostgreSQL</span></div><figcaption>브라우저 요청은 어떻게 Java 프로세스에 닿을까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>주소를 찾는 일과 요청을 처리하는 일</h2><p>브라우저가 도메인을 열면 먼저 DNS에서 IP를 얻고, 그 IP의 443번 포트로 TCP 연결을 맺습니다. HTTPS에서는 그 위에서 TLS 핸드셰이크를 수행해 서버 인증서와 암호화 키를 확인합니다. 그다음에야 HTTP의 메서드·경로·헤더·본문이 전송됩니다. DNS는 서버를 찾는 단계이고, TLS는 통신을 보호하는 단계이며, HTTP는 요청의 의미를 전달하는 단계입니다.</p><p><strong>포트는 같은 서버 안에서 프로세스를 구분합니다.</strong> 개발 환경에서는 외부의 HTTPS 요청을 Caddy가 받고, 로컬의 Spring 프로세스에 전달합니다. 클라이언트는 8080을 직접 알 필요가 없습니다. 프록시가 고장 나면 애플리케이션이 살아 있어도 외부에서는 실패할 수 있어, 장애를 볼 때 네트워크 경계별로 나눠 확인해야 합니다.</p></section><section class="article-section" id="section-2"><h2>프로젝트에서 연결한 경계</h2><p>Caddy 설정은 공개 도메인에 들어온 요청을 <code>127.0.0.1:8080</code>으로 프록시합니다. systemd 서비스는 Spring의 바인드 주소를 루프백으로 제한합니다. 이 조합에서 TLS 종단은 Caddy이고 애플리케이션은 내부 HTTP를 처리합니다. 외부에서 8080에 직접 접속하는 경로를 의도하지 않은 구성입니다.</p><p>지도 API의 <code>/api/v1/map/zones</code>는 Controller에서 좌표를 받고 Service를 거쳐 Repository가 DB를 읽습니다. 프록시는 이 경로의 비즈니스 의미를 모릅니다. 네트워크 경계와 도메인 로직 경계를 분리해서 생각하면 502, 404, 500의 조사 순서도 분명해집니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>Caddy가 외부 요청을 로컬 API로 넘깁니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/scripts/deploy/Caddyfile#L1-L3" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>dev-api.geupjido.site {
+	reverse_proxy <span class="tok-number">127.0</span>.<span class="tok-number">0.1</span>:<span class="tok-number">8080</span>
+}</code></pre><div class="code-foot">scripts/deploy/Caddyfile · 1–3행 · 46a140a</div></figure><figure class="code-figure"><figcaption>Java 프로세스의 바인드 주소와 실행 방식<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/scripts/deploy/geupjido-dev.service#L11-L16" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>Environment=SPRING_PROFILES_ACTIVE=dev
+Environment=SERVER_ADDRESS=<span class="tok-number">127.0</span>.<span class="tok-number">0.1</span>
+Environment=REDIS_HOST=<span class="tok-number">127.0</span>.<span class="tok-number">0.1</span>
+EnvironmentFile=/etc/geupjido/dev.env
+ExecStart=/usr/bin/java -Xms128m -Xmx448m -jar /opt/geupjido/geupjido-backend.jar
+Restart=on-failure</code></pre><div class="code-foot">scripts/deploy/geupjido-dev.service · 11–16행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>실패를 구분하는 순서</h2><p>DNS가 틀리면 올바른 서버에 도달하지 못합니다. TLS 인증서가 맞지 않으면 브라우저가 연결을 중단합니다. Caddy가 8080에 접속하지 못하면 프록시 오류가 납니다. Spring이 요청을 받았지만 잘못된 경로라면 404가 될 수 있습니다. DB 쿼리가 실패하면 애플리케이션 오류입니다. 같은 ‘API가 안 된다’라도 실패한 층이 다르면 고칠 곳도 다릅니다.</p><p>이 저장소에는 프록시와 공개 HTTPS 경로를 완전히 재현하는 자동 테스트가 보이지 않습니다. 배포 후 검증 스크립트가 공개 API를 확인하는지 따로 점검해야 하며, 설정 파일만 읽고 실제 TLS와 네트워크가 정상이라고 결론 내릴 수는 없습니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p><code>scripts/deploy/deploy-dev-via-ssm.py</code>의 공개 API 확인 단계와 <code>scripts/deploy/test_deploy_dev_via_ssm.py</code>의 실패·롤백 테스트를 확인했습니다. 단위 테스트의 성공은 실제 DNS·인증서의 정상 동작을 증명하지 않습니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>리버스 프록시는 왜 두나요?</summary><p>TLS 처리와 공개 포트를 앞단에 모으고, 내부 애플리케이션 주소를 숨긴 채 요청을 전달하기 위해서입니다. 이 프로젝트에서는 Caddy가 HTTPS를 받고 Spring의 루프백 8080으로 보냅니다.</p></details><details class="qa"><summary>502와 500을 어떻게 구분해 조사하나요?</summary><p>502는 먼저 프록시가 업스트림에 연결했는지 보고, 500은 Spring 로그와 해당 요청의 DB·도메인 처리에서 예외가 났는지 봅니다. 실제 오류 응답과 로그가 우선입니다.</p></details><details class="qa"><summary>TLS는 HTTP와 어떤 관계인가요?</summary><p>HTTPS는 HTTP 메시지를 TLS 연결 위로 보내는 방식입니다. TLS가 서버 인증과 전송 암호화를 담당하고, HTTP는 메서드·경로·상태 코드 같은 의미를 담당합니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><span></span><a href="../index.html">전체 목차</a><a href="02-cookie-http.html">다음 글 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>

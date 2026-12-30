@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="이미지·컨테이너·네트워크·볼륨·헬스체크를 격리 E2E 구성에 맞춰 읽습니다.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>Docker와 Compose는 무엇을 격리하고 무엇을 공유할까 · 급지도 CS 노트</title>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <header class="site-header"><div class="site-header-inner">
+    <a class="brand" href="../index.html" aria-label="급지도 CS 노트 홈"><span class="brand-mark">G</span>급지도 CS 노트</a>
+    <div class="header-actions"><span class="header-caption">개념부터 코드까지</span><button id="theme-toggle" class="icon-button" type="button" aria-label="색상 모드 바꾸기" title="색상 모드 바꾸기">◐</button></div>
+  </div></header>
+  <main class="article-main" data-lesson="08-docker">
+      <nav class="breadcrumb" aria-label="현재 위치"><a href="../index.html">전체 목차</a><span>›</span><span>인프라</span></nav>
+      <article><header class="article-header"><div class="article-meta"><span class="category">인프라</span><span>08 / 17</span><span>약 20분</span></div>
+      <h1>Docker와 Compose는 무엇을 격리하고 무엇을 공유할까</h1><p class="article-lead">이미지·컨테이너·네트워크·볼륨·헬스체크를 격리 E2E 구성에 맞춰 읽습니다.</p>
+      <button class="read-button" type="button" data-mark-read="08-docker" aria-pressed="false"><span class="check-box" aria-hidden="true">✓</span><span class="read-button-label">읽음 표시</span></button></header>
+      <div class="study-question"><span>이 글의 질문</span><p>API 컨테이너에서 localhost가 PostgreSQL을 가리키지 않는 이유는 무엇일까?</p></div>
+      <nav class="article-toc" aria-label="이 글의 목차"><strong>이 글에서</strong><a href="#section-1">이미지와 컨테이너</a><a href="#section-2">포트·볼륨·준비 상태는 다른 문제</a><a href="#section-3">운영과 테스트의 차이</a><a href="#interview">면접 질문</a></nav>
+      <figure class="flow-figure"><div class="flow-track"><span class="flow-step">API 이미지</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">api 컨테이너</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">Compose 네트워크</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">postgres 서비스</span><span class="flow-arrow" aria-hidden="true">→</span><span class="flow-step">데이터 볼륨</span></div><figcaption>Docker와 Compose는 무엇을 격리하고 무엇을 공유할까 · 개념 흐름</figcaption></figure>
+      <section class="article-section" id="section-1"><h2>이미지와 컨테이너</h2><p>Docker 이미지는 실행 파일·런타임·설정을 담은 읽기 전용 패키지의 기반이고, 컨테이너는 그 이미지로 시작한 프로세스입니다. 이 프로젝트의 E2E용 Dockerfile은 Java 21 JDK 단계에서 Gradle <code>bootJar</code>를 만들고, 실행 단계는 더 작은 JRE 이미지에서 일반 사용자로 JAR를 실행합니다. 빌드 도구를 런타임 이미지에 남기지 않는 다단계 빌드입니다.</p><p>컨테이너는 파일 시스템과 네트워크 네임스페이스가 분리됩니다. 그래서 API 컨테이너의 <code>localhost</code>는 API 컨테이너 자신입니다. DB는 Compose 네트워크 안에서 서비스 이름 <code>postgres</code>로 찾습니다. <code>application-e2e.yml</code>의 JDBC 주소도 이 이름을 사용합니다.</p></section><section class="article-section" id="section-2"><h2>포트·볼륨·준비 상태는 다른 문제</h2><p>E2E Compose는 API만 호스트 루프백 포트에 공개하고 DB·Redis 포트는 호스트에 공개하지 않습니다. <code>depends_on</code>의 <code>service_healthy</code>는 DB와 Redis의 헬스체크 통과 뒤 API를 시작하게 합니다. 다만 헬스체크는 그 시점의 준비 상태이며 이후 장애가 없다는 보증은 아닙니다.</p><p>PostgreSQL 데이터는 명명된 볼륨에 남습니다. 컨테이너를 지워도 볼륨을 지우지 않으면 데이터가 유지될 수 있습니다. 테스트가 매번 같은 결과를 내야 하므로 E2E 제어 API의 reset과 고정 시드가 필요합니다. 볼륨 지속성, 시드, reset은 각각 다른 층의 문제입니다.</p></section><div class="code-group"><p class="eyebrow">IN THE CODE</p><h2>코드로 다시 읽기</h2><figure class="code-figure"><figcaption>JDK 빌드 단계와 JRE 실행 단계<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/Dockerfile#L4-L15" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code><span class="tok-keyword">COPY</span> gradle gradle
+<span class="tok-keyword">RUN</span> chmod +x gradlew &amp;&amp; ./gradlew dependencies <span class="tok-comment">--no-daemon</span>
+<span class="tok-keyword">COPY</span> src src
+<span class="tok-keyword">RUN</span> ./gradlew bootJar <span class="tok-comment">--no-daemon</span>
+
+<span class="tok-keyword">FROM</span> eclipse-temurin:<span class="tok-number">21</span>-jre-alpine
+<span class="tok-keyword">RUN</span> addgroup -S spring &amp;&amp; adduser -S spring -G spring
+USER spring:spring
+WORKDIR /app
+<span class="tok-keyword">COPY</span> <span class="tok-comment">--from=builder /workspace/build/libs/*.jar app.jar</span>
+EXPOSE <span class="tok-number">8080</span>
+<span class="tok-keyword">ENTRYPOINT</span> [<span class="tok-string">&quot;java&quot;</span>, <span class="tok-string">&quot;-jar&quot;</span>, <span class="tok-string">&quot;app.jar&quot;</span>]</code></pre><div class="code-foot">Dockerfile · 4–15행 · 46a140a</div></figure><figure class="code-figure"><figcaption>DB 준비 확인 뒤 API를 시작합니다<a href="https://github.com/sugkamoney/geupjido-backend/blob/46a140af8c259fa4d1ea8243fb5bd289a4d26f82/compose.e2e.yml#L35-L45" target="_blank" rel="noopener noreferrer" aria-label="원본 코드 새 창에서 보기">원본 코드 ↗</a></figcaption><pre><code>    ports:
+      - <span class="tok-string">&quot;127.0.0.1:${E2E_API_PORT:-18080}:8080&quot;</span>
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [<span class="tok-string">&quot;CMD-SHELL&quot;</span>, <span class="tok-string">&quot;wget -q -O - http://127.0.0.1:8080/actuator/health | grep -q &#x27;\&quot;status\&quot;:\&quot;UP\&quot;&#x27;&quot;</span>]
+      interval: 5s
+      timeout: 5s</code></pre><div class="code-foot">compose.e2e.yml · 35–45행 · 46a140a</div></figure></div><section class="article-section" id="section-3"><h2>운영과 테스트의 차이</h2><p>여기서 Docker로 실행되는 API는 격리 E2E 인스턴스입니다. 개발 EC2의 배포는 GitHub Actions가 만든 JAR를 전달해 systemd로 실행합니다. Docker를 공부한 자료가 있다고 개발 서버도 컨테이너로 운영한다고 적으면 실제 설계와 달라집니다.</p></section>
+      <section class="verification"><p class="eyebrow">WHAT WAS CHECKED</p><h2>검증의 범위</h2><p><code>compose.e2e.yml</code>, <code>Dockerfile</code>, <code>application-e2e.yml</code>의 서비스 이름과 포트·헬스체크를 대조했습니다. 본 문서 작성 과정에서 Docker Compose를 실제로 기동해 측정하지는 않았습니다.</p></section>
+      <section class="interview" id="interview"><p class="eyebrow">INTERVIEW PRACTICE</p><h2>설명해 보기</h2><p class="interview-intro">답을 열기 전에 내 말로 먼저 설명해 보세요.</p><details class="qa"><summary>컨테이너 안의 localhost는 어디인가요?</summary><p>그 컨테이너 자신의 네트워크 네임스페이스입니다. Compose의 다른 서비스에는 서비스 이름으로 접속합니다.</p></details><details class="qa"><summary>볼륨은 왜 필요한가요?</summary><p>컨테이너의 생명주기와 DB 데이터의 생명주기를 분리하기 위해서입니다. 컨테이너 재생성만으로 데이터를 잃지 않게 합니다.</p></details><details class="qa"><summary>depends_on이 모든 장애를 해결하나요?</summary><p>아닙니다. 시작 순서와 초기 준비 상태를 다루지만 실행 중 장애·재시도·애플리케이션 레벨 오류는 별도로 다뤄야 합니다.</p></details></section>
+      <div class="source-stamp">기준 코드: <a href="https://github.com/sugkamoney/geupjido-backend/tree/46a140af8c259fa4d1ea8243fb5bd289a4d26f82" target="_blank" rel="noopener noreferrer">geupjido-backend 46a140a ↗</a><br>학습용 해설입니다. 실행 결과와 운영 상태는 각 글의 검증 범위를 확인하세요.</div>
+      </article><nav class="article-pager" aria-label="다른 글"><a href="07-batch-data.html">← 이전 글</a><a href="../index.html">전체 목차</a><a href="09-snapshot-time.html">다음 글 →</a></nav>
+    </main>
+  <footer class="site-footer"><div>급지도 백엔드 학습 노트 · 실제 구현과 학습용 비교를 구분해 기록합니다.</div><a href="../index.html">전체 목차로</a></footer>
+</body>
+</html>
